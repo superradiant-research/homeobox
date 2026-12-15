@@ -177,6 +177,15 @@ When `group_by` is provided, the result is a Polars DataFrame with one row per g
 
 **NOTE:** This method can be quite slow depending on the number of groups.
 
+**`.null_counts(columns)`** returns a dictionary of top-level Arrow null counts for one obs column or a list of distinct columns. It scans the requested columns in batches and leaves any earlier `.select()` unchanged.
+
+```python
+atlas_r.query().null_counts("cell_type")
+atlas_r.query().where("dataset_uid = 'ds1'").null_counts(["cell_type", "n_genes"])
+```
+
+Empty results give zero for each column. NaNs, empty strings and lists with missing elements count as present. Use ordinary filters, offsets and limits for this scan. Combining it with `.balanced_limit()` raises `ValueError`.
+
 ### Metadata only
 
 **`.to_polars()`** returns the obs metadata as a Polars DataFrame without performing any array reconstruction. Use this when you only need the obs table — for inspecting distributions, debugging a filter predicate, or feeding row UIDs into a separate pipeline.

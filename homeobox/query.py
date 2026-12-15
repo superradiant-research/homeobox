@@ -436,6 +436,30 @@ class AtlasQuery:
         result = q.select(cols).to_polars()
         return result.group_by(cols).agg(pl.len().alias("count")).sort(cols)
 
+    def null_counts(self, columns: str | list[str]) -> dict[str, int]:
+        """Count top-level Arrow nulls in each requested obs column.
+
+        Scan the filtered rows in batches using the explicit column names,
+        independently of any prior ``select()``. NaNs, empty strings and lists
+        containing nulls are present values. Empty results yield zero counts.
+        """
+        if self._balanced_limit_n is not None:
+            raise ValueError("null_counts() does not support balanced_limit()")
+        cols = [columns] if isinstance(columns, str) else columns
+        if not isinstance(cols, list) or not cols or not all(isinstance(c, str) for c in cols):
+            raise ValueError("Expected a column name or a non-empty list of column names")
+        if len(set(cols)) != len(cols):
+            raise ValueError("Column names must be unique")
+        unknown = set(cols).difference(self._obs_table.schema.names)
+        if unknown:
+            raise ValueError(f"Unknown obs columns: {sorted(unknown)}")
+
+        counts = dict.fromkeys(cols, 0)
+        for batch in self._build_base_query().select(cols).to_batches():
+            for name in cols:
+                counts[name] += batch.column(name).null_count
+        return counts
+
     def to_polars(self) -> pl.DataFrame:
         """Execute the query and return a Polars DataFrame of obs metadata."""
         result = self._materialize_rows()
